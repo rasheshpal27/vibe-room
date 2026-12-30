@@ -17,6 +17,8 @@ import {
 export const partyState = pgTable("party_state", {
   id: integer("id").primaryKey(),
   isOpen: boolean("is_open").notNull().default(true),
+  /** When true, guests walk straight in with no password. */
+  isFreeEntry: boolean("is_free_entry").notNull().default(false),
 
   currentQueueId: integer("current_queue_id"),
   videoId: text("video_id"),

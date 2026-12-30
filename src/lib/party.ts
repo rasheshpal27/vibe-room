@@ -19,7 +19,30 @@ const MAX_QUEUE_ROWS = 80;
 const MAX_HISTORY_ROWS = 30;
 const MAX_CHAT_ROWS = 60;
 
+/**
+ * `is_free_entry` shipped after the first migration. A deploy that lands
+ * before `npm run db:migrate` reaches the production database would make
+ * every query fail on the missing column, so add it idempotently on first
+ * use per instance. Harmless once the real migration has run: IF NOT EXISTS
+ * is a no-op there. Failures are swallowed (best effort) — if the column
+ * truly cannot be created, the select below surfaces the real error.
+ */
+let freeEntryColumnReady = false;
+
+async function ensureFreeEntryColumn() {
+  if (freeEntryColumnReady) return;
+  try {
+    await db.execute(
+      sql`ALTER TABLE party_state ADD COLUMN IF NOT EXISTS is_free_entry boolean NOT NULL DEFAULT false`
+    );
+    freeEntryColumnReady = true;
+  } catch (err) {
+    console.warn("[vibe-room] could not ensure is_free_entry column:", err);
+  }
+}
+
 export async function ensureState() {
+  await ensureFreeEntryColumn();
   const rows = await db
     .select()
     .from(partyState)
@@ -328,6 +351,7 @@ export async function getSnapshot(
     serverNow: Date.now(),
     party: {
       isOpen: state.isOpen,
+      isFreeEntry: state.isFreeEntry ?? false,
       isPlaying: state.isPlaying,
       positionSec: state.positionSec,
       durationSec: state.durationSec,

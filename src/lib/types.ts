@@ -46,6 +46,8 @@ export interface PartySnapshot {
   serverNow: number; // UTC ms epoch
   party: {
     isOpen: boolean;
+    /** Host-enabled open house: guests enter with no password at all. */
+    isFreeEntry: boolean;
     isPlaying: boolean;
     positionSec: number;
     durationSec: number;

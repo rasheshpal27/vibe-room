@@ -27,6 +27,25 @@ export async function POST(req: NextRequest) {
       await systemMessage("The doors are open. The party is LIVE");
       return NextResponse.json({ ok: true });
     }
+    case "enableFreeEntry": {
+      // Open house: no party password for guests, direct entry on page
+      // load. Opening the doors here too — free entry into a closed room
+      // would just bounce everyone at the threshold.
+      await db
+        .update(partyState)
+        .set({ isFreeEntry: true, isOpen: true, updatedAt: new Date() })
+        .where(eq(partyState.id, STATE_ID));
+      await systemMessage("Free entry is ON — walk straight in, no password needed");
+      return NextResponse.json({ ok: true, isFreeEntry: true });
+    }
+    case "disableFreeEntry": {
+      await db
+        .update(partyState)
+        .set({ isFreeEntry: false, updatedAt: new Date() })
+        .where(eq(partyState.id, STATE_ID));
+      await systemMessage("Free entry is OFF — the vibe code is required again");
+      return NextResponse.json({ ok: true, isFreeEntry: false });
+    }
     case "clearChat": {
       await db.delete(chatMessages);
       await systemMessage("Chat was cleared by the host");

@@ -11,6 +11,7 @@ import {
 } from "@/lib/env";
 import { limitKey, rateLimit, RULES } from "@/lib/rate-limit";
 import { ensureState, systemMessage } from "@/lib/party";
+import { decideJoin } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -45,17 +46,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
-  // No secrets configured → no way in. Fail closed, never fall back to a
-  // built-in password.
-  if (!authConfigured()) {
-    return NextResponse.json(configErrorPayload(), { status: 503 });
-  }
-
-  // Password guessing is the one thing worth throttling hard.
-  const verdict = rateLimit(limitKey("auth", req.headers), RULES.auth);
-  if (!verdict.allowed) return tooMany(verdict.retryAfterSec);
-
+  // --- host unlock (the "Host" button inside the room) ---
   if (action === "admin") {
+    if (!authConfigured()) {
+      return NextResponse.json(configErrorPayload(), { status: 503 });
+    }
+    const verdict = rateLimit(limitKey("auth", req.headers), RULES.auth);
+    if (!verdict.allowed) return tooMany(verdict.retryAfterSec);
     if (verifyAdminPassword(body.password)) {
       return NextResponse.json({ ok: true });
     }
@@ -70,20 +67,45 @@ export async function POST(req: NextRequest) {
   const asAdmin = verifyAdminPassword(body.adminPassword);
 
   const state = await ensureState();
+  const freeEntry = state.isFreeEntry === true;
 
-  if (!asAdmin) {
-    if (!verifyPartyPassword(body.password)) {
-      return NextResponse.json(
-        { ok: false, error: "Wrong password. Ask the host for the vibe code." },
-        { status: 401 }
-      );
+  // No secrets configured → no way in. Fail closed, never fall back to a
+  // built-in password. The one exception is a room the host has explicitly
+  // opened to free entry: that switch already required the host password,
+  // so honouring it here leaks nothing.
+  if (!asAdmin && !freeEntry && !authConfigured()) {
+    return NextResponse.json(configErrorPayload(), { status: 503 });
+  }
+
+  const decision = decideJoin({
+    asAdmin,
+    freeEntry,
+    isOpen: state.isOpen,
+    authConfigured: authConfigured(),
+    partyPasswordOk: verifyPartyPassword(body.password),
+  });
+
+  // Password guessing is the one thing worth throttling hard. Free-entry
+  // guest joins check no password and are exempt (see lib/access).
+  if (decision.passwordWasChecked) {
+    const verdict = rateLimit(limitKey("auth", req.headers), RULES.auth);
+    if (!verdict.allowed) return tooMany(verdict.retryAfterSec);
+  }
+
+  if (!decision.allowed) {
+    if (decision.denial === "not-configured") {
+      return NextResponse.json(configErrorPayload(), { status: 503 });
     }
-    if (!state.isOpen) {
+    if (decision.denial === "closed") {
       return NextResponse.json(
         { ok: false, error: "The party is closed right now. Check back soon!" },
         { status: 403 }
       );
     }
+    return NextResponse.json(
+      { ok: false, error: "Wrong password. Ask the host for the vibe code." },
+      { status: 401 }
+    );
   }
   if (!name) {
     return NextResponse.json(
