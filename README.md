@@ -63,6 +63,11 @@ the chat panel.
   Shorts / Music / playlist link (timestamps like `?t=1m30s` are honoured).
 - **Host controls** — play/pause, skip, seek, reorder, remove, clear, lock the
   room. Guests can add to the queue but never hijack the deck.
+- **Free entry (open house)** — the host can drop the password entirely from
+  the admin dock ("Free entry"). While it is on, guests skip the entry gate
+  and land straight in the room on page load under a generated guest name.
+  Turning it on also reopens a closed room; ending the party still locks
+  everyone out, and the host password is still required to flip the switch.
 - **Live chat** with GIFs and system messages, plus **floating emoji reactions**
   that drift up the screen for everyone at once.
 - **Time-aligned lyrics** from LRCLIB, auto-scrolled to the current line, with

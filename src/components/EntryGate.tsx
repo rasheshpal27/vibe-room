@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AudioLines,
   LockKeyhole,
@@ -8,10 +8,12 @@ import {
   Sparkles,
   UserRound,
   DoorClosed,
+  DoorOpen,
   LoaderCircle,
 } from "lucide-react";
 import Aurora from "./Aurora";
 import { markAudioUnlocked } from "@/lib/audio-unlock";
+import { guestName } from "@/lib/guest";
 
 export interface JoinedUser {
   id: string;
@@ -30,6 +32,43 @@ export default function EntryGate({ onJoined }: { onJoined: (u: JoinedUser) => v
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [shake, setShake] = useState(0);
+  const [freeEntry, setFreeEntry] = useState(false);
+  const autoJoinedRef = useRef(false);
+
+  // Free entry may have been switched on after this page loaded (the boot
+  // check in page.tsx already ran). Peek once: if the host is running open
+  // house, walk straight in under a guest name instead of camping here.
+  useEffect(() => {
+    if (autoJoinedRef.current) return;
+    autoJoinedRef.current = true;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/state", { cache: "no-store" });
+        const snap = await res.json();
+        if (cancelled || !snap?.party?.isFreeEntry) return;
+        setFreeEntry(true);
+        if (!snap.party.isOpen) return;
+        const joinRes = await fetch("/api/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "join", name: guestName() }),
+        });
+        const data = await joinRes.json().catch(() => null);
+        if (cancelled) return;
+        if (joinRes.ok && data?.ok && data.user) {
+          onJoined(data.user as JoinedUser);
+        } else if (joinRes.status === 403) {
+          setStage("closed");
+        }
+      } catch {
+        /* the plain form below still works */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [onJoined]);
 
   const fail = (msg: string) => {
     setError(msg);
@@ -43,14 +82,16 @@ export default function EntryGate({ onJoined }: { onJoined: (u: JoinedUser) => v
     // sound already on instead of a "tap for sound" prompt.
     markAudioUnlocked();
     if (busy) return;
-    const cleanName = name.trim();
+    // In free-entry mode neither field is strictly required: no name gets
+    // a guest name, no password gets a plain walk-in.
+    const cleanName = name.trim() || (freeEntry ? guestName() : "");
     const cleanPassword = password.trim();
 
     if (!cleanName) {
       fail("Tell us your name first.");
       return;
     }
-    if (!cleanPassword) {
+    if (!cleanPassword && !freeEntry) {
       fail("Enter the party or host password.");
       return;
     }
@@ -127,10 +168,17 @@ export default function EntryGate({ onJoined }: { onJoined: (u: JoinedUser) => v
         >
           {stage === "form" && (
             <form onSubmit={submitJoin} className="animate-fade-up space-y-5">
-              <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.3em] text-violet-300/80">
-                <LockKeyhole className="h-3.5 w-3.5" />
-                private session · step inside
-              </p>
+              {freeEntry ? (
+                <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.3em] text-emerald-300/90">
+                  <DoorOpen className="h-3.5 w-3.5" />
+                  free entry · doors wide open
+                </p>
+              ) : (
+                <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.3em] text-violet-300/80">
+                  <LockKeyhole className="h-3.5 w-3.5" />
+                  private session · step inside
+                </p>
+              )}
 
               <div>
                 <label
@@ -169,7 +217,9 @@ export default function EntryGate({ onJoined }: { onJoined: (u: JoinedUser) => v
                   className="w-full rounded-2xl border border-white/10 bg-black/40 px-5 py-3.5 text-center font-display text-lg tracking-[0.35em] text-white outline-none transition placeholder:text-zinc-600 focus:border-fuchsia-400/60 focus:shadow-[0_0_30px_rgba(217,70,239,0.25)]"
                 />
                 <p className="mt-2 text-center text-xs text-zinc-500">
-                  Party password — or the host password if you run the deck.
+                  {freeEntry
+                    ? "No password needed right now — this is only for the host key."
+                    : "Party password — or the host password if you run the deck."}
                 </p>
               </div>
 
@@ -181,7 +231,9 @@ export default function EntryGate({ onJoined }: { onJoined: (u: JoinedUser) => v
 
               <button
                 type="submit"
-                disabled={busy || !name.trim() || !password.trim()}
+                disabled={
+                  busy || (!freeEntry && (!name.trim() || !password.trim()))
+                }
                 className="group flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400 px-5 py-4 font-display text-sm font-bold uppercase tracking-[0.2em] text-white transition hover:shadow-[0_0_40px_rgba(217,70,239,0.45)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {busy ? (

@@ -20,6 +20,7 @@ import {
   SkipForward,
   MicVocal,
   WifiOff,
+  DoorOpen,
 } from "lucide-react";
 import Aurora from "./Aurora";
 import NowPlaying from "./NowPlaying";
@@ -590,6 +591,15 @@ export default function PartyShell({
                 Standby
               </span>
             )}
+            {snap?.party.isFreeEntry && (
+              <span
+                title="Free entry is on — guests walk straight in, no password needed"
+                className="hidden items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-300 sm:flex"
+              >
+                <DoorOpen className="h-3 w-3" />
+                Free entry
+              </span>
+            )}
             {(snap?.party.playCount ?? 0) > 0 && (
               <span className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-400 md:flex">
                 <Disc3 className="h-3 w-3" />
@@ -697,7 +707,11 @@ export default function PartyShell({
               onGoDiscover={goDiscover}
             />
             {isAdmin && (
-              <AdminDock onAdmin={adminAction} onPlayer={playerAction} />
+              <AdminDock
+                onAdmin={adminAction}
+                onPlayer={playerAction}
+                isFreeEntry={snap?.party.isFreeEntry ?? false}
+              />
             )}
           </div>
         </section>
@@ -933,9 +947,11 @@ function NavBtn({
 function AdminDock({
   onAdmin,
   onPlayer,
+  isFreeEntry,
 }: {
   onAdmin: (a: string) => void;
   onPlayer: (a: string, e?: Record<string, unknown>) => void;
+  isFreeEntry: boolean;
 }) {
   const [armEnd, setArmEnd] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -977,6 +993,27 @@ function AdminDock({
       >
         <RotateCcw className="h-3.5 w-3.5" />
         <span className="hidden text-[11px] font-semibold sm:inline">Reset</span>
+      </DockBtn>
+      <DockBtn
+        title={
+          isFreeEntry
+            ? "Free entry is ON — anyone can walk straight in, no password. Click to require the vibe code again."
+            : "Free entry: open house — no party password, guests enter directly on page load"
+        }
+        onClick={() =>
+          run(() => onAdmin(isFreeEntry ? "disableFreeEntry" : "enableFreeEntry"))
+        }
+      >
+        <DoorOpen
+          className={`h-3.5 w-3.5 ${isFreeEntry ? "text-emerald-300" : ""}`}
+        />
+        <span
+          className={`hidden text-[11px] font-semibold sm:inline ${
+            isFreeEntry ? "text-emerald-200" : ""
+          }`}
+        >
+          {isFreeEntry ? "Free entry ON" : "Free entry"}
+        </span>
       </DockBtn>
       <button
         onClick={() => {

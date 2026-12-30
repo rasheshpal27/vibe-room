@@ -1,0 +1,1 @@
+ALTER TABLE "party_state" ADD COLUMN "is_free_entry" boolean DEFAULT false NOT NULL;
